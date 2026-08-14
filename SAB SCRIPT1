@@ -1,0 +1,820 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = Workspace.CurrentCamera
+
+-- ----------------------------------------------------
+-- 0. OVOZ VA AUDIO EFFEKTLARI (SOUND SERVICE)
+-- ----------------------------------------------------
+local function createSound(id, vol, parent)
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. tostring(id)
+	sound.Volume = vol
+	sound.Parent = parent or SoundService
+	return sound
+end
+
+local hoverSound = createSound("9114223179", 0.4)
+local clickSound = createSound("6895079883", 0.6)
+local toggleSound = createSound("12221967", 0.5)
+local cyberActivateSound = createSound("138089306", 0.5)
+
+local spawnSound = SoundService:FindFirstChild("HoneySpawnSound")
+if not spawnSound then
+	spawnSound = createSound("17208361335", 2.0)
+	spawnSound.Name = "HoneySpawnSound"
+end
+
+local soundGroup = Instance.new("SoundGroup")
+soundGroup.Name = "GUIAudioGroup"
+soundGroup.Parent = SoundService
+
+hoverSound.SoundGroup = soundGroup
+clickSound.SoundGroup = soundGroup
+toggleSound.SoundGroup = soundGroup
+cyberActivateSound.SoundGroup = soundGroup
+spawnSound.SoundGroup = soundGroup
+
+local echoEffect = Instance.new("EchoSoundEffect")
+echoEffect.Delay = 0.08
+echoEffect.Feedback = 0.15
+echoEffect.Parent = soundGroup
+
+-- ----------------------------------------------------
+-- 1. SAVE/LOAD MANTIQI (RNG)
+-- ----------------------------------------------------
+local SAVE_FILE_NAME = "RNG_TotalSpins_Save.json"
+
+local function loadSavedSpins()
+	if readfile and isfile and isfile(SAVE_FILE_NAME) then
+		local success, result = pcall(function()
+			return tonumber(readfile(SAVE_FILE_NAME))
+		end)
+		if success and result then return result end
+	end
+	return 0
+end
+
+local function saveSpinsToFile(value)
+	if writefile then
+		pcall(function() writefile(SAVE_FILE_NAME, tostring(value)) end)
+	end
+end
+
+local totalSpinsCount = loadSavedSpins()
+local currentSessionSpins = 0
+
+-- ----------------------------------------------------
+-- 2. MAIN GUI (CYBER THEME)
+-- ----------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Cyber_Utility_GUI_v11"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+-- EKRAN TEPA QISMI DISPLAY (SPIN COUNTER + NOTIFICATION)
+local infoFrame = Instance.new("Frame")
+infoFrame.Name = "TopCenterFrame"
+infoFrame.Size = UDim2.new(0, 400, 0, 90)
+infoFrame.Position = UDim2.new(0.5, -200, 0, 15)
+infoFrame.BackgroundTransparency = 1
+infoFrame.Parent = screenGui
+
+local infoList = Instance.new("UIListLayout")
+infoList.SortOrder = Enum.SortOrder.LayoutOrder
+infoList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+infoList.Padding = UDim.new(0, 2)
+infoList.Parent = infoFrame
+
+local countLabel = Instance.new("TextLabel")
+countLabel.Name = "1_CurrentSpinLabel"
+countLabel.LayoutOrder = 1
+countLabel.Size = UDim2.new(1, 0, 0, 24)
+countLabel.BackgroundTransparency = 1
+countLabel.RichText = true
+countLabel.TextSize = 22
+countLabel.Font = Enum.Font.FredokaOne
+countLabel.TextColor3 = Color3.fromRGB(0, 240, 255)
+countLabel.Parent = infoFrame
+
+local stroke1 = Instance.new("UIStroke")
+stroke1.Thickness = 2
+stroke1.Color = Color3.fromRGB(0, 0, 0)
+stroke1.Parent = countLabel
+
+local totalLabel = Instance.new("TextLabel")
+totalLabel.Name = "2_TotalSpinLabel"
+totalLabel.LayoutOrder = 2
+totalLabel.Size = UDim2.new(1, 0, 0, 20)
+totalLabel.BackgroundTransparency = 1
+totalLabel.RichText = true
+totalLabel.TextSize = 16
+totalLabel.Font = Enum.Font.FredokaOne
+totalLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+totalLabel.Parent = infoFrame
+
+local stroke2 = Instance.new("UIStroke")
+stroke2.Thickness = 2
+stroke2.Color = Color3.fromRGB(0, 0, 0)
+stroke2.Parent = totalLabel
+
+-- TOTAL SPINS TAGIDAGI NOTIFICATION KONTEYNERI
+local notifyContainer = Instance.new("Frame")
+notifyContainer.Name = "NotifyContainer"
+notifyContainer.LayoutOrder = 3
+notifyContainer.Size = UDim2.new(1, 0, 0, 35)
+notifyContainer.BackgroundTransparency = 1
+notifyContainer.ClipsDescendants = false
+notifyContainer.Parent = infoFrame
+
+-- ----------------------------------------------------
+-- 3. PANELDAGI POZITSIYA
+-- ----------------------------------------------------
+local OPEN_POS = UDim2.new(1, -230, 0.15, 0)
+local CLOSED_POS = UDim2.new(1, -20, 0.15, 0)
+
+local mainContainer = Instance.new("Frame")
+mainContainer.Name = "MainContainer"
+mainContainer.Size = UDim2.new(0, 230, 0, 310)
+mainContainer.Position = OPEN_POS
+mainContainer.BackgroundTransparency = 1
+mainContainer.Parent = screenGui
+
+local toggleMenuBtn = Instance.new("TextButton")
+toggleMenuBtn.Name = "ToggleMenuButton"
+toggleMenuBtn.Size = UDim2.new(0, 22, 0, 55)
+toggleMenuBtn.Position = UDim2.new(0, 0, 0.5, -27)
+toggleMenuBtn.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+toggleMenuBtn.BorderSizePixel = 0
+toggleMenuBtn.Text = "<"
+toggleMenuBtn.TextColor3 = Color3.fromRGB(0, 240, 255)
+toggleMenuBtn.TextSize = 16
+toggleMenuBtn.Font = Enum.Font.FredokaOne
+toggleMenuBtn.Parent = mainContainer
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 8)
+toggleCorner.Parent = toggleMenuBtn
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Thickness = 2
+toggleStroke.Color = Color3.fromRGB(0, 240, 255)
+toggleStroke.Parent = toggleMenuBtn
+
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Name = "MainScrollFrame"
+scrollFrame.Size = UDim2.new(0, 205, 1, 0)
+scrollFrame.Position = UDim2.new(0, 25, 0, 0)
+scrollFrame.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+scrollFrame.BackgroundTransparency = 0.1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 4
+scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(0, 240, 255)
+scrollFrame.Parent = mainContainer
+
+local scrollCorner = Instance.new("UICorner")
+scrollCorner.CornerRadius = UDim.new(0, 12)
+scrollCorner.Parent = scrollFrame
+
+local scrollStroke = Instance.new("UIStroke")
+scrollStroke.Thickness = 2
+scrollStroke.Color = Color3.fromRGB(0, 240, 255)
+scrollStroke.Parent = scrollFrame
+
+local bgGradient = Instance.new("UIGradient")
+bgGradient.Color = ColorSequence.new{
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 20, 35)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(5, 8, 15)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 10, 30))
+}
+bgGradient.Rotation = 45
+bgGradient.Parent = scrollFrame
+
+local rotationAngle = 0
+RunService.RenderStepped:Connect(function(dt)
+	rotationAngle = (rotationAngle + dt * 30) % 360
+	bgGradient.Rotation = rotationAngle
+end)
+
+local scrollList = Instance.new("UIListLayout")
+scrollList.SortOrder = Enum.SortOrder.LayoutOrder
+scrollList.Padding = UDim.new(0, 6)
+scrollList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+scrollList.Parent = scrollFrame
+
+local scrollPadding = Instance.new("UIPadding")
+scrollPadding.PaddingTop = UDim.new(0, 8)
+scrollPadding.PaddingBottom = UDim.new(0, 8)
+scrollPadding.Parent = scrollFrame
+
+scrollList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	scrollFrame.CanvasSize = UDim2.new(0, 0, 0, scrollList.AbsoluteContentSize.Y + 16)
+end)
+
+local function getBeeMerchantTitleText()
+	local beeMerchant = playerGui:FindFirstChild("BeeMerchant")
+	if beeMerchant then
+		local mainFrame = beeMerchant:FindFirstChild("BeeMerchant")
+		if mainFrame then
+			local titleObj = mainFrame:FindFirstChild("Title")
+			if titleObj and titleObj:IsA("TextLabel") and titleObj.Text ~= "" then
+				return titleObj.Text
+			end
+		end
+	end
+	return "Bee Shop"
+end
+
+local function createSectionHeader(titleText, textColor, layoutOrder, isCentered)
+	local header = Instance.new("TextLabel")
+	header.Name = titleText .. "_Header"
+	header.LayoutOrder = layoutOrder
+	header.Size = UDim2.new(0.92, 0, 0, 22)
+	header.BackgroundTransparency = 1
+	header.TextColor3 = textColor
+	header.TextSize = 13
+	header.Font = Enum.Font.FredokaOne
+
+	if isCentered then
+		header.Text = titleText
+		header.TextXAlignment = Enum.TextXAlignment.Center
+	else
+		header.Text = "⚡ " .. titleText
+		header.TextXAlignment = Enum.TextXAlignment.Left
+	end
+
+	header.Parent = scrollFrame
+
+	local underline = Instance.new("Frame")
+	underline.Size = UDim2.new(1, 0, 0, 2)
+	underline.Position = UDim2.new(0, 0, 1, -2)
+	underline.BackgroundColor3 = textColor
+	underline.BorderSizePixel = 0
+	underline.Parent = header
+
+	return header
+end
+
+-- ----------------------------------------------------
+-- 4. BO'LIMLAR VA TUGMALAR
+-- ----------------------------------------------------
+local COLOR_OFF_1 = Color3.fromRGB(220, 38, 38)
+local COLOR_OFF_2 = Color3.fromRGB(153, 27, 27)
+local COLOR_ON_1 = Color3.fromRGB(0, 230, 118)
+local COLOR_ON_2 = Color3.fromRGB(0, 138, 60)
+
+local tweenFast = TweenInfo.new(0.15, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local menuTweenInfo = TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+local function createCyberRow(rowName, btnText, textureId, layoutOrder)
+	local rowFrame = Instance.new("Frame")
+	rowFrame.Name = rowName
+	rowFrame.LayoutOrder = layoutOrder
+	rowFrame.Size = UDim2.new(0.92, 0, 0, 40)
+	rowFrame.BackgroundTransparency = 1
+	rowFrame.Parent = scrollFrame
+
+	local imgLabel = Instance.new("ImageLabel")
+	imgLabel.Name = "ModelImage"
+	imgLabel.Size = UDim2.new(0, 36, 0, 36)
+	imgLabel.Position = UDim2.new(0, 0, 0, 2)
+	imgLabel.BackgroundTransparency = 1
+	imgLabel.Image = "rbxassetid://" .. tostring(textureId)
+	imgLabel.ScaleType = Enum.ScaleType.Fit
+	imgLabel.Parent = rowFrame
+
+	local imgCorner = Instance.new("UICorner")
+	imgCorner.CornerRadius = UDim.new(0, 8)
+	imgCorner.Parent = imgLabel
+
+	local imgStroke = Instance.new("UIStroke")
+	imgStroke.Thickness = 1.5
+	imgStroke.Color = Color3.fromRGB(0, 240, 255)
+	imgStroke.Parent = imgLabel
+
+	local button = Instance.new("TextButton")
+	button.Name = "ToggleButton"
+	button.Size = UDim2.new(0, 138, 0, 36)
+	button.Position = UDim2.new(0, 42, 0, 2)
+	button.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.Parent = rowFrame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 8)
+	btnCorner.Parent = button
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new{
+		ColorSequenceKeypoint.new(0, COLOR_OFF_1),
+		ColorSequenceKeypoint.new(1, COLOR_OFF_2)
+	}
+	gradient.Rotation = 45
+	gradient.Parent = button
+
+	local btnStroke = Instance.new("UIStroke")
+	btnStroke.Thickness = 1.5
+	btnStroke.Color = Color3.fromRGB(255, 100, 100)
+	btnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	btnStroke.Parent = button
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "Title"
+	titleLabel.Size = UDim2.new(1, 0, 0.55, 0)
+	titleLabel.Position = UDim2.new(0, 0, 0, 2)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Text = btnText
+	titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	titleLabel.TextSize = 11
+	titleLabel.Font = Enum.Font.FredokaOne
+	titleLabel.Parent = button
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Name = "Status"
+	statusLabel.Size = UDim2.new(1, 0, 0.45, 0)
+	statusLabel.Position = UDim2.new(0, 0, 0.5, -2)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "OFF"
+	statusLabel.TextColor3 = Color3.fromRGB(255, 200, 200)
+	statusLabel.TextSize = 10
+	statusLabel.Font = Enum.Font.GothamBold
+	statusLabel.Parent = button
+
+	button.MouseEnter:Connect(function()
+		hoverSound:Play()
+		TweenService:Create(button, tweenFast, {Size = UDim2.new(0, 142, 0, 38), Position = UDim2.new(0, 40, 0, 1)}):Play()
+		TweenService:Create(btnStroke, tweenFast, {Thickness = 2.5}):Play()
+	end)
+
+	button.MouseLeave:Connect(function()
+		TweenService:Create(button, tweenFast, {Size = UDim2.new(0, 138, 0, 36), Position = UDim2.new(0, 42, 0, 2)}):Play()
+		TweenService:Create(btnStroke, tweenFast, {Thickness = 1.5}):Play()
+	end)
+
+	return button, gradient, btnStroke, statusLabel
+end
+
+-- SEKSIONLAR
+local beeShopHeader = createSectionHeader(getBeeMerchantTitleText(), Color3.fromRGB(255, 215, 0), 1, true)
+
+task.spawn(function()
+	while task.wait(2) do
+		if beeShopHeader and beeShopHeader.Parent then
+			beeShopHeader.Text = getBeeMerchantTitleText()
+		end
+	end
+end)
+
+local btn3, grad3, stroke3, status3 = createCyberRow("Row3", "Queen Bee", "133973997373355", 2)
+local btn4, grad4, stroke4, status4 = createCyberRow("Row4", "S’more Serat", "110558313780359", 3)
+local btn5, grad5, stroke5, status5 = createCyberRow("Row5", "Bumbatron", "118415870097036", 4)
+
+createSectionHeader("Visuals", Color3.fromRGB(255, 185, 0), 5, false)
+local honeyEspBtn, honeyEspGrad, honeyEspStroke, honeyEspStatus = createCyberRow("RowHoneyESP", "Honey ESP", "129171823596831", 6)
+
+-- RNG MACHINE SECTION
+createSectionHeader("RNG Machine", Color3.fromRGB(0, 240, 255), 7, false)
+
+local autoRngFrame = Instance.new("Frame")
+autoRngFrame.Name = "AutoRngRow"
+autoRngFrame.LayoutOrder = 8
+autoRngFrame.Size = UDim2.new(0.92, 0, 0, 40)
+autoRngFrame.BackgroundTransparency = 1
+autoRngFrame.Parent = scrollFrame
+
+local autoButton = Instance.new("TextButton")
+autoButton.Name = "AutoRngButton"
+autoButton.Size = UDim2.new(1, 0, 1, 0)
+autoButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+autoButton.AutoButtonColor = false
+autoButton.Text = ""
+autoButton.Parent = autoRngFrame
+
+local autoCorner = Instance.new("UICorner")
+autoCorner.CornerRadius = UDim.new(0, 8)
+autoCorner.Parent = autoButton
+
+local autoGradient = Instance.new("UIGradient")
+autoGradient.Color = ColorSequence.new{
+	ColorSequenceKeypoint.new(0, COLOR_OFF_1),
+	ColorSequenceKeypoint.new(1, COLOR_OFF_2)
+}
+autoGradient.Rotation = 45
+autoGradient.Parent = autoButton
+
+local autoStroke = Instance.new("UIStroke")
+autoStroke.Thickness = 1.5
+autoStroke.Color = Color3.fromRGB(255, 100, 100)
+autoStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+autoStroke.Parent = autoButton
+
+local autoTitleLabel = Instance.new("TextLabel")
+autoTitleLabel.Name = "Title"
+autoTitleLabel.Size = UDim2.new(1, 0, 0.55, 0)
+autoTitleLabel.Position = UDim2.new(0, 0, 0, 2)
+autoTitleLabel.BackgroundTransparency = 1
+autoTitleLabel.Text = "🤖 Auto RNG"
+autoTitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+autoTitleLabel.TextSize = 11
+autoTitleLabel.Font = Enum.Font.FredokaOne
+autoTitleLabel.Parent = autoButton
+
+local autoStatusLabel = Instance.new("TextLabel")
+autoStatusLabel.Name = "Status"
+autoStatusLabel.Size = UDim2.new(1, 0, 0.45, 0)
+autoStatusLabel.Position = UDim2.new(0, 0, 0.5, -2)
+autoStatusLabel.BackgroundTransparency = 1
+autoStatusLabel.Text = "OFF"
+autoStatusLabel.TextColor3 = Color3.fromRGB(255, 200, 200)
+autoStatusLabel.TextSize = 10
+autoStatusLabel.Font = Enum.Font.GothamBold
+autoStatusLabel.Parent = autoButton
+
+autoButton.MouseEnter:Connect(function()
+	hoverSound:Play()
+	TweenService:Create(autoButton, tweenFast, {Size = UDim2.new(1, 4, 1, 2)}):Play()
+end)
+
+autoButton.MouseLeave:Connect(function()
+	TweenService:Create(autoButton, tweenFast, {Size = UDim2.new(1, 0, 1, 0)}):Play()
+end)
+
+local resetButton = Instance.new("TextButton")
+resetButton.Name = "ResetButton"
+resetButton.LayoutOrder = 9
+resetButton.Size = UDim2.new(0.92, 0, 0, 30)
+resetButton.BackgroundColor3 = Color3.fromRGB(180, 80, 0)
+resetButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetButton.Text = "⚠️ RESET SPINS"
+resetButton.TextSize = 11
+resetButton.Font = Enum.Font.FredokaOne
+resetButton.Parent = scrollFrame
+
+local resetCorner = Instance.new("UICorner")
+resetCorner.CornerRadius = UDim.new(0, 8)
+resetCorner.Parent = resetButton
+
+local resetStroke = Instance.new("UIStroke")
+resetStroke.Thickness = 1.5
+resetStroke.Color = Color3.fromRGB(255, 140, 0)
+resetStroke.Parent = resetButton
+
+resetButton.MouseEnter:Connect(function() hoverSound:Play() end)
+
+-- ----------------------------------------------------
+-- 5. HONEY ESP & NOTIFICATION
+-- ----------------------------------------------------
+local isEspActive = false
+local lineFrames = {}
+
+local function removeTracerLine(model)
+	if lineFrames[model] then
+		if lineFrames[model].Parent then
+			lineFrames[model]:Destroy()
+		end
+		lineFrames[model] = nil
+	end
+end
+
+local function showSpawnNotification()
+	if not isEspActive then return end
+
+	pcall(function()
+		spawnSound:Play()
+	end)
+
+	local oldNotify = notifyContainer:FindFirstChild("HoneyNotification")
+	if oldNotify then oldNotify:Destroy() end
+
+	local notifyLabel = Instance.new("TextLabel")
+	notifyLabel.Name = "HoneyNotification"
+	notifyLabel.Size = UDim2.new(1, 0, 1, 0)
+	notifyLabel.Position = UDim2.new(0, 0, -0.3, 0)
+	notifyLabel.BackgroundTransparency = 1
+	notifyLabel.Text = "🍯 Honey Spawned!"
+	notifyLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+	notifyLabel.TextTransparency = 1
+	notifyLabel.TextSize = 20
+	notifyLabel.Font = Enum.Font.FredokaOne
+	notifyLabel.Parent = notifyContainer
+
+	local lblStroke = Instance.new("UIStroke")
+	lblStroke.Color = Color3.fromRGB(0, 0, 0)
+	lblStroke.Thickness = 2.5
+	lblStroke.Transparency = 1
+	lblStroke.Parent = notifyLabel
+
+	local animIn = TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	TweenService:Create(notifyLabel, animIn, {
+		Position = UDim2.new(0, 0, 0, 0),
+		TextTransparency = 0
+	}):Play()
+	TweenService:Create(lblStroke, animIn, {Transparency = 0}):Play()
+
+	task.delay(4, function()
+		if notifyLabel and notifyLabel.Parent then
+			local animOut = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local fadeTween = TweenService:Create(notifyLabel, animOut, {
+				Position = UDim2.new(0, 0, 0.3, 0),
+				TextTransparency = 1
+			})
+			TweenService:Create(lblStroke, animOut, {Transparency = 1}):Play()
+			
+			fadeTween:Play()
+			fadeTween.Completed:Connect(function()
+				notifyLabel:Destroy()
+			end)
+		end
+	end)
+end
+
+local function applyESP(obj)
+	if obj.ClassName == "Model" and obj.Name == "Honey" then
+		local mainPart = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+		if not mainPart then return end
+
+		local highlight = obj:FindFirstChild("HoneyHighlight")
+		if not highlight then
+			highlight = Instance.new("Highlight")
+			highlight.Name = "HoneyHighlight"
+			highlight.Parent = obj
+			highlight.Adornee = obj
+			highlight.FillColor = Color3.fromRGB(46, 204, 113)
+			highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+			highlight.FillTransparency = 0.5
+			highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			highlight.Enabled = isEspActive
+		end
+
+		local billboard = obj:FindFirstChild("HoneyESPTag")
+		if not billboard then
+			billboard = Instance.new("BillboardGui")
+			billboard.Name = "HoneyESPTag"
+			billboard.Parent = obj
+			billboard.Adornee = mainPart
+			billboard.Size = UDim2.new(0, 180, 0, 45)
+			billboard.StudsOffset = Vector3.new(0, 3.5, 0)
+			billboard.AlwaysOnTop = true
+			billboard.Enabled = isEspActive
+
+			local label = Instance.new("TextLabel")
+			label.Parent = billboard
+			label.Size = UDim2.new(1, 0, 1, 0)
+			label.BackgroundTransparency = 1
+			label.Text = "HONEY 🍯"
+			label.TextColor3 = Color3.fromRGB(255, 220, 0)
+			label.TextSize = 20
+			label.Font = Enum.Font.FredokaOne
+			label.TextStrokeTransparency = 0
+			label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+		end
+	end
+end
+
+local function drawScreenLine(model, startX, startY, endX, endY)
+	local line = lineFrames[model]
+	if not line then
+		line = Instance.new("Frame")
+		line.Name = "HoneyTracerScreenLine"
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
+		line.BorderSizePixel = 0
+		line.ZIndex = 5
+		line.Parent = screenGui
+		lineFrames[model] = line
+	end
+
+	local distance = math.sqrt((endX - startX)^2 + (endY - startY)^2)
+	local angle = math.atan2(endY - startY, endX - startX)
+
+	line.Size = UDim2.new(0, distance, 0, 2)
+	line.Position = UDim2.new(0, (startX + endX) / 2, 0, (startY + endY) / 2)
+	line.Rotation = math.deg(angle)
+	line.Visible = isEspActive
+end
+
+RunService.RenderStepped:Connect(function()
+	local screenSize = camera.ViewportSize
+	local screenBottomCenter = Vector2.new(screenSize.X / 2, screenSize.Y)
+
+	for model, line in pairs(lineFrames) do
+		if not model or not model.Parent or not model:IsDescendantOf(Workspace) then
+			removeTracerLine(model)
+		end
+	end
+
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj.ClassName == "Model" and obj.Name == "Honey" then
+			local mainPart = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+			
+			if mainPart then
+				local screenPos, onScreen = camera:WorldToViewportPoint(mainPart.Position)
+				local targetPos = Vector2.new(screenPos.X, screenPos.Y)
+
+				if screenPos.Z < 0 then
+					targetPos = screenBottomCenter - (targetPos - screenBottomCenter).Unit * math.max(screenSize.X, screenSize.Y)
+				end
+
+				if isEspActive then
+					drawScreenLine(obj, screenBottomCenter.X, screenBottomCenter.Y, targetPos.X, targetPos.Y)
+				else
+					if lineFrames[obj] then
+						lineFrames[obj].Visible = false
+					end
+				end
+			end
+		end
+	end
+end)
+
+local function updateESPState()
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj.ClassName == "Model" and obj.Name == "Honey" then
+			local hl = obj:FindFirstChild("HoneyHighlight")
+			local bb = obj:FindFirstChild("HoneyESPTag")
+			
+			if hl then hl.Enabled = isEspActive end
+			if bb then bb.Enabled = isEspActive end
+			if lineFrames[obj] then
+				lineFrames[obj].Visible = isEspActive
+			end
+		end
+	end
+end
+
+-- ----------------------------------------------------
+-- 6. AMALLAR VA EVENTLAR
+-- ----------------------------------------------------
+local state3, state4, state5 = false, false, false
+local isMenuOpen = true
+
+toggleMenuBtn.MouseButton1Click:Connect(function()
+	toggleSound:Play()
+	isMenuOpen = not isMenuOpen
+	if isMenuOpen then
+		toggleMenuBtn.Text = "<"
+		TweenService:Create(mainContainer, menuTweenInfo, {Position = OPEN_POS}):Play()
+	else
+		toggleMenuBtn.Text = ">"
+		TweenService:Create(mainContainer, menuTweenInfo, {Position = CLOSED_POS}):Play()
+	end
+end)
+
+local function updateButtonState(state, gradient, stroke, statusLabel)
+	clickSound:Play()
+	cyberActivateSound:Play()
+	if state then
+		gradient.Color = ColorSequence.new{
+			ColorSequenceKeypoint.new(0, COLOR_ON_1),
+			ColorSequenceKeypoint.new(1, COLOR_ON_2)
+		}
+		stroke.Color = Color3.fromRGB(0, 255, 150)
+		statusLabel.Text = "● ACTIVE"
+		statusLabel.TextColor3 = Color3.fromRGB(180, 255, 200)
+	else
+		gradient.Color = ColorSequence.new{
+			ColorSequenceKeypoint.new(0, COLOR_OFF_1),
+			ColorSequenceKeypoint.new(1, COLOR_OFF_2)
+		}
+		stroke.Color = Color3.fromRGB(255, 100, 100)
+		statusLabel.Text = "OFF"
+		statusLabel.TextColor3 = Color3.fromRGB(255, 200, 200)
+	end
+end
+
+local function clickButton(frameName)
+	local beeMerchant = playerGui:FindFirstChild("BeeMerchant")
+	if not beeMerchant then return end
+
+	local mainFrame = beeMerchant:FindFirstChild("BeeMerchant")
+	if not mainFrame then return end
+
+	local targetFrame = mainFrame:FindFirstChild(frameName)
+	if not targetFrame then return end
+
+	local buyButton = targetFrame:FindFirstChild("BuyYellow")
+	if buyButton and buyButton:IsA("ImageButton") then
+		if firesignal then
+			firesignal(buyButton.MouseButton1Click)
+			firesignal(buyButton.Activated)
+		else
+			for _, connection in pairs(getconnections(buyButton.MouseButton1Click)) do connection:Fire() end
+			for _, connection in pairs(getconnections(buyButton.Activated)) do connection:Fire() end
+		end
+	end
+end
+
+btn3.MouseButton1Click:Connect(function()
+	state3 = not state3
+	updateButtonState(state3, grad3, stroke3, status3)
+end)
+
+btn4.MouseButton1Click:Connect(function()
+	state4 = not state4
+	updateButtonState(state4, grad4, stroke4, status4)
+end)
+
+btn5.MouseButton1Click:Connect(function()
+	state5 = not state5
+	updateButtonState(state5, grad5, stroke5, status5)
+end)
+
+honeyEspBtn.MouseButton1Click:Connect(function()
+	isEspActive = not isEspActive
+	updateButtonState(isEspActive, honeyEspGrad, honeyEspStroke, honeyEspStatus)
+	updateESPState()
+end)
+
+RunService.RenderStepped:Connect(function()
+	if state3 then pcall(function() clickButton("3") end) end
+	if state4 then pcall(function() clickButton("4") end) end
+	if state5 then pcall(function() clickButton("5") end) end
+end)
+
+-- RNG Mantiqi
+local isAutoRunning = false
+local autoLoopThread = nil
+
+local function updateUI()
+	countLabel.Text = '<font color="rgb(0, 240, 255)">RNG</font> Spin: ' .. tostring(currentSessionSpins)
+	totalLabel.Text = 'Total Spins: ' .. tostring(totalSpinsCount)
+end
+
+local function getPrompt()
+	local rngMachine = Workspace:FindFirstChild("RNGMachine")
+	if rngMachine then
+		local promptPart = rngMachine:FindFirstChild("Prompt")
+		if promptPart then
+			return promptPart:FindFirstChild("RNGMachinePrompt")
+		end
+	end
+	return nil
+end
+
+local function startAutoPrompt()
+	autoLoopThread = task.spawn(function()
+		while isAutoRunning do
+			local prompt = getPrompt()
+			if prompt and prompt:IsA("ProximityPrompt") and prompt.Enabled then
+				fireproximityprompt(prompt)
+				currentSessionSpins = currentSessionSpins + 1
+				totalSpinsCount = totalSpinsCount + 1
+				
+				saveSpinsToFile(totalSpinsCount)
+				updateUI()
+				
+				local waitTime = math.max(0.15, prompt.HoldDuration + 0.05)
+				task.wait(waitTime)
+			else
+				task.wait(0.5)
+			end
+		end
+	end)
+end
+
+autoButton.MouseButton1Click:Connect(function()
+	isAutoRunning = not isAutoRunning
+	updateButtonState(isAutoRunning, autoGradient, autoStroke, autoStatusLabel)
+	
+	if isAutoRunning then
+		startAutoPrompt()
+	else
+		if autoLoopThread then
+			task.cancel(autoLoopThread)
+			autoLoopThread = nil
+		end
+	end
+end)
+
+resetButton.MouseButton1Click:Connect(function()
+	clickSound:Play()
+	currentSessionSpins = 0
+	updateUI()
+end)
+
+for _, obj in ipairs(Workspace:GetDescendants()) do
+	applyESP(obj)
+end
+
+Workspace.DescendantAdded:Connect(function(descendant)
+	if descendant.ClassName == "Model" and descendant.Name == "Honey" then
+		task.wait(0.1)
+		applyESP(descendant)
+		showSpawnNotification()
+	end
+end)
+
+Workspace.DescendantRemoving:Connect(function(descendant)
+	if descendant.ClassName == "Model" and descendant.Name == "Honey" then
+		removeTracerLine(descendant)
+	end
+end)
+
+updateUI()
